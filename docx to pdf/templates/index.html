@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DOCX ↔ PDF Converter</title>
+  <style>
+    :root {
+      --bg: #eef2ff;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --drop-border: #818cf8;
+      --drop-bg: #f5f7ff;
+      --success: #0f766e;
+      --error: #b91c1c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, #dbeafe 0%, transparent 45%),
+        radial-gradient(circle at bottom right, #e0e7ff 0%, transparent 50%),
+        var(--bg);
+    }
+
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 2rem;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.1);
+      border: 1px solid rgba(79, 70, 229, 0.12);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+      padding: 0.35rem;
+      margin-bottom: 1.5rem;
+      border-radius: 12px;
+      background: #eef2ff;
+    }
+
+    .tab {
+      margin: 0;
+      padding: 0.65rem 0.75rem;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .tab.active {
+      background: #ffffff;
+      color: var(--accent);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    h1 {
+      margin: 0 0 0.35rem;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0 0 1.35rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .dropzone {
+      display: block;
+      border: 2px dashed var(--drop-border);
+      border-radius: 14px;
+      padding: 2.25rem 1.25rem;
+      text-align: center;
+      background: var(--drop-bg);
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+      cursor: pointer;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #e0e7ff;
+      transform: scale(1.01);
+    }
+
+    .dropzone input[type="file"] { display: none; }
+
+    .drop-title {
+      font-weight: 600;
+      font-size: 1.05rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .drop-hint {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .file-pill {
+      display: none;
+      margin-top: 1rem;
+      padding: 0.55rem 0.85rem;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: var(--accent-hover);
+      font-size: 0.88rem;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .submit-btn {
+      width: 100%;
+      margin-top: 1.25rem;
+      padding: 0.85rem 1.25rem;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .submit-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    #status {
+      margin-top: 1rem;
+      min-height: 1.4rem;
+      font-size: 0.92rem;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    #status.ok { color: var(--success); font-weight: 600; }
+    #status.err { color: var(--error); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-mode="docx2pdf">DOCX → PDF</button>
+      <button type="button" class="tab" data-mode="pdf2docx">PDF → DOCX</button>
+    </div>
+
+    <h1 id="heading">DOCX to PDF Converter</h1>
+    <p id="subtitle" class="subtitle">Drop a Word document or browse to turn it into a PDF.</p>
+
+    <form id="form">
+      <label id="dropzone" class="dropzone" for="fileInput">
+        <div id="dropTitle" class="drop-title">Drop your .docx file here</div>
+        <div class="drop-hint">or click to choose from your computer (max 20 MB)</div>
+        <div id="filePill" class="file-pill"></div>
+        <input id="fileInput" type="file" accept=".docx" />
+      </label>
+
+      <button id="submitBtn" class="submit-btn" type="submit" disabled>Convert to PDF</button>
+      <div id="status" role="status" aria-live="polite"></div>
+    </form>
+  </main>
+
+  <script>
+    const MODES = {
+      docx2pdf: {
+        ext: ".docx",
+        outExt: ".pdf",
+        accept: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        endpoint: "/convert",
+        heading: "DOCX to PDF Converter",
+        subtitle: "Drop a Word document or browse to turn it into a PDF.",
+        dropTitle: "Drop your .docx file here",
+        button: "Convert to PDF",
+      },
+      pdf2docx: {
+        ext: ".pdf",
+        outExt: ".docx",
+        accept: ".pdf,application/pdf",
+        endpoint: "/convert-pdf-to-docx",
+        heading: "PDF to DOCX Converter",
+        subtitle: "Drop a digital PDF or browse to turn it into an editable Word file.",
+        dropTitle: "Drop your .pdf file here",
+        button: "Convert to DOCX",
+      },
+    };
+
+    const tabs = document.querySelectorAll(".tab");
+    const heading = document.getElementById("heading");
+    const subtitle = document.getElementById("subtitle");
+    const dropTitle = document.getElementById("dropTitle");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const filePill = document.getElementById("filePill");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusEl = document.getElementById("status");
+    const form = document.getElementById("form");
+
+    let currentMode = "docx2pdf";
+    let selectedFile = null;
+
+    function setStatus(msg, kind = "") {
+      statusEl.textContent = msg;
+      statusEl.className = kind;
+    }
+
+    function clearFile() {
+      selectedFile = null;
+      fileInput.value = "";
+      filePill.style.display = "none";
+      submitBtn.disabled = true;
+    }
+
+    function switchMode(mode, keepFile = false) {
+      currentMode = mode;
+      const cfg = MODES[mode];
+      tabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+      heading.textContent = cfg.heading;
+      subtitle.textContent = cfg.subtitle;
+      dropTitle.textContent = cfg.dropTitle;
+      submitBtn.textContent = cfg.button;
+      fileInput.accept = cfg.accept;
+      if (!keepFile) {
+        clearFile();
+        setStatus("");
+      }
+    }
+
+    function handleFile(file) {
+      if (!file) {
+        clearFile();
+        return;
+      }
+
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith(".pdf") && currentMode !== "pdf2docx") {
+        switchMode("pdf2docx", true);
+      } else if (lower.endsWith(".docx") && currentMode !== "docx2pdf") {
+        switchMode("docx2pdf", true);
+      }
+
+      const expectedExt = MODES[currentMode].ext;
+      if (!lower.endsWith(expectedExt)) {
+        clearFile();
+        setStatus(`Please choose a ${expectedExt} file.`, "err");
+        return;
+      }
+
+      selectedFile = file;
+      const sizeKb = (file.size / 1024).toFixed(1);
+      filePill.textContent = `${file.name} (${sizeKb} KB)`;
+      filePill.style.display = "inline-block";
+      submitBtn.disabled = false;
+      setStatus("");
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => switchMode(tab.dataset.mode));
+    });
+
+    fileInput.addEventListener("change", () => handleFile(fileInput.files[0] || null));
+
+    ["dragenter", "dragover"].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedFile) return;
+
+      const cfg = MODES[currentMode];
+      submitBtn.disabled = true;
+      setStatus(`Converting to ${cfg.outExt.toUpperCase().slice(1)}...`);
+
+      const body = new FormData();
+      body.append("file", selectedFile);
+
+      try {
+        const res = await fetch(cfg.endpoint, { method: "POST", body });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setStatus(err.detail || res.statusText, "err");
+          submitBtn.disabled = false;
+          return;
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = selectedFile.name.replace(/\.(docx|pdf)$/i, cfg.outExt);
+        a.click();
+        URL.revokeObjectURL(url);
+        setStatus("Done! Your download has started.", "ok");
+      } catch {
+        setStatus("Network error while converting file.", "err");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
